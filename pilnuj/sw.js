@@ -1,7 +1,7 @@
 /* Pilnuj — service worker: offline, akcje z powiadomień, udostępnianie, ponaglenia w tle. */
 importScripts('js/store.js');
 
-const CACHE = 'pilnuj-v1';
+const CACHE = 'pilnuj-v2';
 const ASSETS = ['./', 'index.html', 'style.css', 'js/extract.js', 'js/store.js', 'js/importers.js', 'js/app.js', 'manifest.json', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {

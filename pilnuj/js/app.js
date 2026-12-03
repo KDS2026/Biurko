@@ -521,7 +521,15 @@
         return 'https://calendar.google.com/calendar/render?' + p.toString();
     }
     function slug(s) { return String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-|-$/g, ''); }
-    function download(name, content, type) {
+    async function download(name, content, type) {
+        if (isIOS && type === 'text/calendar') {
+            // iPhone: plik .ics otwarty bezpośrednio pokazuje „Dodaj do Kalendarza”.
+            try { window.location.href = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(content); return; } catch (e) {}
+        }
+        if (isIOS) {
+            const file = new File([content], name, { type });
+            if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+        }
         const url = URL.createObjectURL(new Blob([content], { type }));
         const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 2000);
@@ -593,8 +601,23 @@
         updatePermBanner();
         registerPeriodic();
     }
+    const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isStandalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
     function updatePermBanner() {
+        // iPhone: powiadomienia działają tylko z ikonki na ekranie początkowym (iOS 16.4+).
+        if (isIOS && !isStandalone) {
+            $('#ios-banner').hidden = false;
+            $('#perm-banner').hidden = true;
+            return;
+        }
+        $('#ios-banner').hidden = true;
         $('#perm-banner').hidden = !('Notification' in window) || Notification.permission === 'granted';
+        if ('Notification' in window && Notification.permission === 'denied') {
+            $('#perm-banner span').textContent = isIOS
+                ? '🔕 Powiadomienia są zablokowane. Włącz je: Ustawienia iPhone’a → Powiadomienia → Pilnuj.'
+                : '🔕 Powiadomienia są zablokowane. Włącz je w ustawieniach przeglądarki dla tej strony.';
+            $('#btn-perm').hidden = true;
+        }
     }
     $('#btn-perm').addEventListener('click', askPermission);
 
