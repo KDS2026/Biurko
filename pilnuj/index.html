@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="theme-color" content="#7b2d8e">
+    <title>Pilnuj</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header class="top">
+        <div>
+            <h1>Pilnuj</h1>
+            <div id="today" class="today"></div>
+        </div>
+        <button id="btn-quick" class="btn primary round" title="Szybko dodaj" aria-label="Szybko dodaj">+</button>
+    </header>
+
+    <div id="perm-banner" class="banner" hidden>
+        <span>🔔 Włącz powiadomienia, żebym mogła Ci przypominać, dopóki czegoś nie odhaczysz.</span>
+        <button id="btn-perm" class="btn small primary">Włącz</button>
+    </div>
+    <div id="nag-banner" class="banner alert" hidden></div>
+
+    <main>
+        <!-- LISTA -->
+        <section id="view-list" class="view active">
+            <div class="chips" role="tablist">
+                <button class="chip active" data-filter="open">Wszystko</button>
+                <button class="chip" data-filter="me">Moje obietnice</button>
+                <button class="chip" data-filter="other">Obiecane mi</button>
+                <button class="chip" data-filter="done">Zrobione</button>
+            </div>
+            <input id="search" class="input search" type="search" placeholder="Szukaj…">
+            <div id="list"></div>
+        </section>
+
+        <!-- NAGRAJ -->
+        <section id="view-voice" class="view">
+            <div class="card center">
+                <p class="hint">Powiedz, o czym mam pamiętać. Np. <em>„Obiecałam Marcie, że wyślę jej budżet do piątku. Tomek ma oddzwonić w poniedziałek.”</em></p>
+                <button id="btn-rec" class="rec" aria-label="Nagrywaj"><span></span></button>
+                <div id="rec-status" class="rec-status">Dotknij, żeby nagrać</div>
+                <label class="check"><input type="checkbox" id="rec-meeting"> To nagranie / notatka ze spotkania</label>
+            </div>
+            <div class="card">
+                <label class="lbl" for="transcript">Transkrypcja (możesz poprawić albo po prostu wpisać)</label>
+                <textarea id="transcript" class="input" rows="6" placeholder="Tu pojawi się to, co mówisz…"></textarea>
+                <audio id="rec-audio" controls hidden></audio>
+                <div class="row">
+                    <button id="btn-rec-extract" class="btn primary">Znajdź obietnice i terminy</button>
+                    <button id="btn-rec-single" class="btn">Zapisz jako jedno przypomnienie</button>
+                </div>
+                <p id="rec-support" class="muted small"></p>
+            </div>
+        </section>
+
+        <!-- IMPORT -->
+        <section id="view-import" class="view">
+            <div class="card">
+                <h2>💬 WhatsApp</h2>
+                <details class="howto"><summary>Jak wyeksportować czat?</summary>
+                    <p><b>Android:</b> otwórz czat → ⋮ → Więcej → Eksportuj czat → <i>Bez multimediów</i> → wybierz <b>Pilnuj</b> (jeśli apka jest zainstalowana) albo zapisz plik i wybierz go poniżej.</p>
+                    <p><b>iPhone:</b> otwórz czat → dotknij nazwy → Eksportuj czat → Bez multimediów → Zachowaj w Plikach, potem wybierz plik poniżej (.zip też zadziała).</p>
+                    <p class="muted">WhatsApp nie daje aplikacjom dostępu do Twoich rozmów. Eksport to jedyna uczciwa droga i wszystko zostaje na Twoim telefonie.</p>
+                </details>
+                <input id="wa-file" type="file" accept=".txt,.zip,text/plain,application/zip" class="input">
+                <div id="wa-step2" hidden>
+                    <label class="lbl">Która osoba w tym czacie to Ty?</label>
+                    <div id="wa-senders" class="radios"></div>
+                    <label class="lbl" for="wa-since">Z jakiego okresu?</label>
+                    <select id="wa-since" class="input">
+                        <option value="14">Ostatnie 2 tygodnie</option>
+                        <option value="30" selected>Ostatni miesiąc</option>
+                        <option value="90">Ostatnie 3 miesiące</option>
+                        <option value="0">Całość</option>
+                    </select>
+                    <button id="btn-wa-go" class="btn primary">Przejrzyj czat</button>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>✉️ Poczta</h2>
+                <details class="howto"><summary>Jak przenieść maile?</summary>
+                    <p><b>Gmail:</b> otwórz maila → ⋮ → <i>Pobierz wiadomość</i> (.eml). Całą skrzynkę: Google Takeout → Poczta (.mbox).</p>
+                    <p><b>Outlook / Thunderbird / Apple Mail:</b> przeciągnij lub „Zapisz jako” → .eml; Thunderbird i Apple Mail eksportują też .mbox.</p>
+                    <p><b>Najprościej:</b> skopiuj treść maila i wklej poniżej.</p>
+                </details>
+                <input id="mail-file" type="file" accept=".eml,.mbox,.txt,message/rfc822" multiple class="input">
+                <textarea id="mail-text" class="input" rows="4" placeholder="…albo wklej tu treść maila"></textarea>
+                <button id="btn-mail-go" class="btn primary">Przejrzyj pocztę</button>
+            </div>
+
+            <div class="card">
+                <h2>🗓 Notatki ze spotkania</h2>
+                <input id="meet-name" class="input" placeholder="Jakie spotkanie? (np. Zarząd 3.12)">
+                <textarea id="meet-text" class="input" rows="5" placeholder="Wklej notatki, protokół albo listę ustaleń…"></textarea>
+                <button id="btn-meet-go" class="btn primary">Znajdź ustalenia</button>
+            </div>
+        </section>
+
+        <!-- USTAWIENIA -->
+        <section id="view-settings" class="view">
+            <div class="card">
+                <h2>Kim jestem</h2>
+                <label class="lbl" for="set-names">Twoje imię / nazwy w czatach / adresy e-mail (po przecinku)</label>
+                <input id="set-names" class="input" placeholder="np. KDS, moj.adres@example.org">
+                <p class="muted small">Po tym rozpoznaję, kto co obiecał: Ty czy druga strona.</p>
+            </div>
+            <div class="card">
+                <h2>Jak natarczywie</h2>
+                <div class="grid2">
+                    <label>Zacznij przypominać przed terminem (h)<input id="set-lead" type="number" min="0" class="input"></label>
+                    <label>Przed terminem co (min)<input id="set-before" type="number" min="5" class="input"></label>
+                    <label>Po terminie co (min)<input id="set-overdue" type="number" min="5" class="input"></label>
+                    <label>Bez terminu co (min)<input id="set-nodate" type="number" min="30" class="input"></label>
+                    <label>Cisza nocna od (godz.)<input id="set-qfrom" type="number" min="0" max="23" class="input"></label>
+                    <label>Cisza nocna do (godz.)<input id="set-qto" type="number" min="0" max="23" class="input"></label>
+                </div>
+                <label class="check"><input type="checkbox" id="set-sound"> Dźwięk, gdy apka jest otwarta</label>
+                <div class="row">
+                    <button id="btn-save-settings" class="btn primary">Zapisz</button>
+                    <button id="btn-test-notif" class="btn">Testowe powiadomienie</button>
+                </div>
+            </div>
+            <div class="card">
+                <h2>Kalendarz i kopia</h2>
+                <p class="muted small">Przeglądarka nie zawsze może budzić apkę w tle. Dla pewności wyeksportuj otwarte sprawy do kalendarza: każda dostaje alarmy przed terminem i kilka ponagleń po nim.</p>
+                <div class="row">
+                    <button id="btn-ics-all" class="btn">📅 Wszystkie otwarte → kalendarz (.ics)</button>
+                    <button id="btn-backup" class="btn">⬇ Kopia zapasowa</button>
+                    <label class="btn">⬆ Wczytaj kopię / import<input id="restore-file" type="file" accept=".json,application/json" hidden></label>
+                </div>
+            </div>
+            <div class="card muted small">
+                <h2>Jak to działa</h2>
+                <ul class="plain">
+                    <li>Wszystko zostaje na tym urządzeniu (IndexedDB). Nic nie wysyłam na serwer.</li>
+                    <li>Przypomnienia wracają co ustalony czas, dopóki nie klikniesz „Zrobione” (w apce albo w powiadomieniu).</li>
+                    <li>Gdy apka jest zamknięta, telefon może wstrzymać przypomnienia. Zainstaluj ją na ekranie głównym i wyeksportuj sprawy do kalendarza, to wtedy zadzwoni kalendarz.</li>
+                    <li>Rozpoznawanie mowy korzysta z wbudowanej usługi przeglądarki (Chrome/Safari).</li>
+                </ul>
+            </div>
+        </section>
+    </main>
+
+    <nav class="tabs">
+        <button class="tab active" data-view="list"><span>📋</span>Pilnuję</button>
+        <button class="tab" data-view="voice"><span>🎙</span>Nagraj</button>
+        <button class="tab" data-view="import"><span>📥</span>Przejrzyj</button>
+        <button class="tab" data-view="settings"><span>⚙️</span>Ustawienia</button>
+    </nav>
+
+    <!-- Przegląd znalezionych kandydatów -->
+    <dialog id="dlg-review" class="dlg">
+        <form method="dialog" class="dlg-inner">
+            <h2 id="review-title">Znalazłam</h2>
+            <p class="muted small">Zaznacz, czego mam pilnować. Możesz poprawić treść, osobę i termin.</p>
+            <div id="review-list"></div>
+            <div class="row sticky">
+                <button value="cancel" class="btn">Anuluj</button>
+                <button id="btn-review-add" value="ok" class="btn primary">Dodaj zaznaczone</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- Edycja / szybkie dodanie -->
+    <dialog id="dlg-edit" class="dlg">
+        <form method="dialog" class="dlg-inner" id="edit-form">
+            <h2 id="edit-title">Nowe przypomnienie</h2>
+            <label class="lbl" for="e-title">Co?</label>
+            <textarea id="e-title" class="input" rows="2" required placeholder="np. Wyślę Marcie budżet do piątku"></textarea>
+            <div class="seg">
+                <label><input type="radio" name="e-owner" value="me" checked> Ja mam to zrobić</label>
+                <label><input type="radio" name="e-owner" value="other"> Ktoś mi obiecał</label>
+            </div>
+            <label class="lbl" for="e-who">Kto / komu</label>
+            <input id="e-who" class="input" placeholder="np. Marta">
+            <label class="lbl" for="e-due">Termin</label>
+            <input id="e-due" type="datetime-local" class="input">
+            <label class="lbl" for="e-notes">Notatka</label>
+            <textarea id="e-notes" class="input" rows="2"></textarea>
+            <p id="e-quote" class="quote" hidden></p>
+            <div class="row sticky">
+                <button value="cancel" class="btn" formnovalidate>Anuluj</button>
+                <button value="ok" class="btn primary">Zapisz</button>
+            </div>
+        </form>
+    </dialog>
+
+    <div id="toast" class="toast" hidden></div>
+
+    <script src="js/extract.js"></script>
+    <script src="js/store.js"></script>
+    <script src="js/importers.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
