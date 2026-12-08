@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="theme-color" content="#7b2d8e">
+    <title>Talerz</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header class="top">
+        <button id="day-prev" class="btn ghost round" aria-label="Poprzedni dzień">‹</button>
+        <div class="top-mid">
+            <h1>Talerz</h1>
+            <div id="today" class="today"></div>
+        </div>
+        <button id="day-next" class="btn ghost round" aria-label="Następny dzień">›</button>
+    </header>
+
+    <main>
+        <!-- DZIŚ -->
+        <section id="view-dzis" class="view active">
+            <div id="setup-banner" class="banner" hidden>
+                <span>👋 Uzupełnij wiek i aktywność w <b>Profilu</b>, bez tego cel kalorii jest tylko szacunkiem.</span>
+                <button class="btn small primary" data-go="profil">Profil</button>
+            </div>
+            <div class="card ring-card">
+                <svg id="ring" viewBox="0 0 120 120" class="ring" aria-hidden="true"></svg>
+                <div class="ring-txt">
+                    <div class="big" id="kcal-left">–</div>
+                    <div class="muted" id="kcal-sub">kcal zostało</div>
+                </div>
+            </div>
+            <div class="card" id="macros"></div>
+            <div class="card">
+                <div class="row between"><b>Woda</b><span class="muted" id="water-txt"></span></div>
+                <div id="water" class="water"></div>
+            </div>
+            <div id="log"></div>
+            <div class="row gap">
+                <button class="btn primary grow" data-go="zjedz">🍽️ Co teraz zjeść?</button>
+                <button class="btn grow" data-go="ocen">＋ Dodaj / oceń posiłek</button>
+            </div>
+        </section>
+
+        <!-- CO ZJEŚĆ -->
+        <section id="view-zjedz" class="view">
+            <div class="card">
+                <div id="rem-summary"></div>
+                <label class="lbl" for="meals-left">Ile posiłków jeszcze dziś?</label>
+                <select id="meals-left" class="input">
+                    <option value="auto">Według pory dnia</option>
+                    <option value="1">1 (ostatni posiłek)</option>
+                    <option value="2">2</option>
+                    <option value="3">3</option>
+                </select>
+            </div>
+            <div id="suggestions"></div>
+            <details class="card">
+                <summary><b>Wszystkie pomysły na posiłki</b></summary>
+                <div id="all-meals"></div>
+            </details>
+        </section>
+
+        <!-- OCEŃ -->
+        <section id="view-ocen" class="view">
+            <div class="card">
+                <label class="lbl" for="meal-type">Posiłek</label>
+                <select id="meal-type" class="input">
+                    <option value="sniadanie">Śniadanie</option>
+                    <option value="obiad">Obiad</option>
+                    <option value="kolacja">Kolacja</option>
+                    <option value="przekaska">Przekąska</option>
+                </select>
+                <label class="lbl" for="food-q">Dodaj produkt</label>
+                <input id="food-q" class="input" type="search" placeholder="np. jajko, skyr, tofu, awokado…" autocomplete="off">
+                <div id="food-results" class="results"></div>
+                <div id="picked" hidden class="picked">
+                    <div class="row between"><b id="picked-name"></b><button id="picked-x" class="btn ghost small" aria-label="Anuluj">✕</button></div>
+                    <div id="picked-por" class="chips"></div>
+                    <div class="row gap">
+                        <input id="picked-g" class="input" type="number" inputmode="decimal" min="1" step="1" placeholder="gramy">
+                        <span class="unit">g</span>
+                        <button id="picked-add" class="btn primary">Dodaj</button>
+                    </div>
+                    <div id="picked-info" class="muted small"></div>
+                </div>
+            </div>
+            <div class="card" id="plate-card">
+                <div class="row between"><b>Na talerzu</b><button id="plate-clear" class="btn ghost small">Wyczyść</button></div>
+                <div id="plate"></div>
+            </div>
+            <div class="card" id="verdict"></div>
+            <button id="plate-save" class="btn primary block">Zapisz w dzienniku</button>
+        </section>
+
+        <!-- WAGA -->
+        <section id="view-waga" class="view">
+            <div class="card">
+                <label class="lbl" for="w-in">Dzisiejsza waga (najlepiej rano, po toalecie, przed jedzeniem)</label>
+                <div class="row gap">
+                    <input id="w-in" class="input" type="number" inputmode="decimal" step="0.1" min="30" max="250" placeholder="kg">
+                    <button id="w-save" class="btn primary">Zapisz</button>
+                </div>
+            </div>
+            <div class="card">
+                <div id="w-stats"></div>
+                <svg id="w-chart" class="chart" viewBox="0 0 320 180" preserveAspectRatio="none"></svg>
+                <div class="legend"><span class="lg-dot me"></span> Twoje pomiary <span class="lg-dot plan"></span> Plan (bezpieczne tempo)</div>
+            </div>
+            <div class="card"><div id="w-list"></div></div>
+        </section>
+
+        <!-- PROFIL -->
+        <section id="view-profil" class="view">
+            <div class="card">
+                <div class="grid2">
+                    <label>Płeć<select id="p-sex" class="input"><option value="K">Kobieta</option><option value="M">Mężczyzna</option></select></label>
+                    <label>Wiek<input id="p-age" class="input" type="number" min="16" max="99" inputmode="numeric"></label>
+                    <label>Wzrost (cm)<input id="p-height" class="input" type="number" min="120" max="230" inputmode="numeric"></label>
+                    <label>Waga startowa (kg)<input id="p-weight" class="input" type="number" step="0.1" inputmode="decimal"></label>
+                    <label>Cel (kg)<input id="p-goal" class="input" type="number" step="0.1" inputmode="decimal"></label>
+                    <label>Start planu<input id="p-start" class="input" type="date"></label>
+                </div>
+                <label class="lbl" for="p-activity">Aktywność</label>
+                <select id="p-activity" class="input"></select>
+                <label class="lbl" for="p-tempo">Tempo chudnięcia</label>
+                <select id="p-tempo" class="input"></select>
+            </div>
+            <div class="card" id="plan"></div>
+            <div class="card" id="honest"></div>
+            <div class="card">
+                <b>Jesz bez mięsa i ryb: na to uważaj</b>
+                <ul class="tips">
+                    <li><b>B12</b>: przy samych jajkach i nabiale zwykle za mało. Zbadaj poziom, często potrzebna suplementacja.</li>
+                    <li><b>Omega-3</b> (zamiast ryb): siemię, chia, orzechy włoskie; rozważ DHA z alg.</li>
+                    <li><b>Żelazo</b>: tofu, soczewica, pestki dyni, szpinak. Jedz je z papryką albo kiszonkami (witamina C pomaga je wchłonąć).</li>
+                    <li><b>Wapń</b>: nabiał i tofu robią robotę.</li>
+                </ul>
+            </div>
+            <details class="card">
+                <summary><b>Dodaj własny produkt</b> (z etykiety, na 100 g)</summary>
+                <div class="grid2">
+                    <label class="span2">Nazwa<input id="c-name" class="input"></label>
+                    <label>kcal<input id="c-kcal" class="input" type="number" step="0.1" inputmode="decimal"></label>
+                    <label>Białko (g)<input id="c-p" class="input" type="number" step="0.1" inputmode="decimal"></label>
+                    <label>Tłuszcz (g)<input id="c-f" class="input" type="number" step="0.1" inputmode="decimal"></label>
+                    <label>Węglowodany (g)<input id="c-c" class="input" type="number" step="0.1" inputmode="decimal"></label>
+                    <label>Błonnik (g)<input id="c-fib" class="input" type="number" step="0.1" inputmode="decimal"></label>
+                    <label>Porcja (g, opcj.)<input id="c-por" class="input" type="number" inputmode="numeric"></label>
+                </div>
+                <button id="c-save" class="btn primary block">Dodaj produkt</button>
+                <div id="c-list"></div>
+            </details>
+            <div class="card small muted">
+                Apka liczy szacunkowo (wzór Mifflina–St Jeora, wartości produktów orientacyjne). Nie zastępuje lekarza ani dietetyka.
+                Jeśli jesteś w ciąży, karmisz, chorujesz przewlekle albo jedzenie bywa dla Ciebie trudnym tematem, ustal plan ze specjalistą.
+                Wszystko zostaje na tym urządzeniu.
+                <div class="row gap mt"><button id="export" class="btn small">Eksport danych</button><button id="reset" class="btn small danger">Wyczyść wszystko</button></div>
+            </div>
+        </section>
+    </main>
+
+    <nav class="tabs">
+        <button data-go="dzis" class="active"><span>📊</span>Dziś</button>
+        <button data-go="zjedz"><span>🍽️</span>Co zjeść</button>
+        <button data-go="ocen"><span>⚖️</span>Oceń</button>
+        <button data-go="waga"><span>📉</span>Waga</button>
+        <button data-go="profil"><span>👤</span>Profil</button>
+    </nav>
+
+    <div id="toast" class="toast" hidden></div>
+
+    <script src="js/data.js"></script>
+    <script src="js/calc.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
