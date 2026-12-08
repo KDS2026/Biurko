@@ -191,12 +191,86 @@
         return out.slice(0, limit || 5);
     }
 
+    // ---------- Postępy ----------
+    const DAY = 864e5;
+    const dms = ymdStr => new Date(ymdStr + 'T12:00:00').getTime();
+    const addDays = (ymdStr, n) => ymd(dms(ymdStr) + n * DAY);
+
+    // Postęp wagi: średnia z 7 dni, tempo z ostatnich 3 tygodni, porównanie z planem, prognoza celu.
+    function progress(weights, profile, today) {
+        const ws = weights.slice().sort((a, b) => a.d.localeCompare(b.d));
+        const startKg = profile.weight, goal = profile.goal;
+        const t0 = targets({ ...profile, age: profile.age || 35 });
+        const planPerDay = t0.deficit / KCAL_PER_KG;
+        const dayNo = Math.max(0, Math.round((dms(today) - dms(profile.start)) / DAY));
+        const planAt = d => Math.max(goal, startKg - planPerDay * Math.max(0, (dms(d) - dms(profile.start)) / DAY));
+        const last = ws.length ? ws[ws.length - 1] : null;
+        const recent = ws.filter(w => w.d > addDays(today, -7) && w.d <= today);
+        const avg7 = recent.length ? recent.reduce((a, w) => a + w.kg, 0) / recent.length : (last ? last.kg : startKg);
+        // regresja liniowa z ostatnich 21 dni
+        const win = ws.filter(w => w.d > addDays(today, -21) && w.d <= today);
+        let ratePerWeek = null;
+        if (win.length >= 3 && (dms(win[win.length - 1].d) - dms(win[0].d)) / DAY >= 6) {
+            const xs = win.map(w => (dms(w.d) - dms(win[0].d)) / DAY), ys = win.map(w => w.kg);
+            const mx = xs.reduce((a, b) => a + b) / xs.length, my = ys.reduce((a, b) => a + b) / ys.length;
+            let num = 0, den = 0;
+            xs.forEach((x, i) => { num += (x - mx) * (ys[i] - my); den += (x - mx) * (x - mx); });
+            ratePerWeek = den ? r1(num / den * 7) : null;
+        }
+        const diff = r1(avg7 - planAt(today));
+        const status = Math.abs(diff) <= 0.3 ? 'plan' : diff < 0 ? 'przed' : 'za';
+        let projected = null;
+        if (ratePerWeek != null && ratePerWeek < -0.05 && avg7 > goal) projected = addDays(today, Math.ceil((avg7 - goal) / (-ratePerWeek) * 7));
+        const lost = r1(startKg - avg7);
+        const milestones = [];
+        for (let k = 1; startKg - k > goal + 0.05; k++) milestones.push({ label: `−${k} kg`, kg: startKg - k });
+        milestones.push({ label: 'połowa drogi', kg: startKg - (startKg - goal) / 2 });
+        milestones.push({ label: 'cel!', kg: goal });
+        milestones.sort((a, b) => b.kg - a.kg);
+        milestones.forEach(m => { m.done = avg7 <= m.kg + 0.05; });
+        return {
+            dayNo, startKg, goal, last, avg7: r1(avg7), lost, ratePerWeek, planRatePerWeek: r1(-planPerDay * 7),
+            planToday: r1(planAt(today)), diff, status, projected, planDate: t0.daysToGoal ? addDays(profile.start, t0.daysToGoal) : null,
+            daysSinceWeigh: last ? Math.round((dms(today) - dms(last.d)) / DAY) : null,
+            toGoal: r1(Math.max(0, avg7 - goal)), pct: Math.max(0, Math.min(100, Math.round((startKg - avg7) / Math.max(0.1, startKg - goal) * 100))),
+            milestones, stalled: ratePerWeek != null && win.length >= 5 && (dms(today) - dms(win[0].d)) / DAY >= 14 && ratePerWeek > planPerDay * -7 * 0.4,
+        };
+    }
+
+    // Podsumowanie ostatnich 7 pełnych dni (bez dzisiaj).
+    function weekSummary(days, t, foodsById, today) {
+        const out = { days: 0, kcal: 0, p: 0, c: 0, kcalOk: 0, protOk: 0, ketoOk: 0, waterOk: 0, list: [] };
+        const glasses = Math.round(t.water / 250);
+        for (let i = 7; i >= 1; i--) {
+            const d = addDays(today, -i), day = days[d];
+            const logged = !!(day && day.entries && day.entries.length);
+            const n = logged ? nutrients(day.entries.flatMap(e => e.items), foodsById) : null;
+            const w = day ? day.water || 0 : 0;
+            if (w >= glasses) out.waterOk++;
+            out.list.push({ d, logged, n });
+            if (!logged) continue;
+            out.days++; out.kcal += n.kcal; out.p += n.p; out.c += n.c;
+            if (n.kcal <= t.kcal + 50) out.kcalOk++;
+            if (n.p >= t.protein * 0.9) out.protOk++;
+            if (n.c <= t.carbs + 3) out.ketoOk++;
+        }
+        if (out.days) { out.kcal = r0(out.kcal / out.days); out.p = r0(out.p / out.days); out.c = r1(out.c / out.days); }
+        // seria dni z zapisanym jedzeniem (wstecz od wczoraj albo dziś)
+        let streak = 0;
+        for (let i = days[today] && days[today].entries && days[today].entries.length ? 0 : 1; i < 400; i++) {
+            const day = days[addDays(today, -i)];
+            if (day && day.entries && day.entries.length) streak++; else break;
+        }
+        out.streak = streak;
+        return out;
+    }
+
     function ymd(d) {
         const x = new Date(d);
         return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
     }
 
-    const api = { KCAL_PER_KG, MIN_KCAL, MAX_DEFICIT_PCT, ACTIVITY, TEMPO, STYLE, GRADES, bmr, tdee, bmi, targets, requiredFor, nutrients, remaining, slot, evaluate, suggest, scaleItems, roundGrams, ymd };
+    const api = { KCAL_PER_KG, MIN_KCAL, MAX_DEFICIT_PCT, ACTIVITY, TEMPO, STYLE, GRADES, bmr, tdee, bmi, targets, requiredFor, nutrients, remaining, slot, evaluate, suggest, scaleItems, roundGrams, ymd, addDays, progress, weekSummary };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.TalerzCalc = api;
 })(typeof self !== 'undefined' ? self : this);

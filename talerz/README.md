@@ -3,12 +3,13 @@
 Apka (PWA), która podpowiada, **co zjeść i ile kcal ma to nieść**, oraz ocenia posiłki pod dietę **keto (białkowo-tłuszczową) bez mięsa, ryb i owoców morza** (jajka i nabiał są w bazie).
 
 ## Co robi
+- **Start**: dane (wiek, wzrost, waga, cel, ruch) wpisujesz raz; potem apka sama liczy cele i pilnuje postępów.
+- **Postępy**: średnia z 7 dni, tempo z ostatnich tygodni vs plan, prognoza daty celu, tydzień w kolorach (kcal + keto), seria dni, kamienie milowe, przypomnienie o ważeniu, ostrzeżenie o zastoju.
 - **Dziś**: ile kcal zostało, paski białka, tłuszczu, węgli i błonnika, woda, dziennik posiłków z oceną A–D.
 - **Co zjeść**: z ~20 gotowych posiłków wybiera te, które najlepiej pasują do tego, co Ci zostało na dziś i do pory dnia, a porcję dopasowuje do limitu.
 - **Zdjęcie talerza**: Claude rozpoznaje składniki i szacuje gramy, kalorie liczą się z bazy (±20–30%). W Claude (artefakt) działa bez klucza; jako samodzielna apka potrzebuje klucza Claude API zapisanego na urządzeniu.
 - **Oceń**: składasz posiłek z produktów (ok. 100 w bazie, z gotowymi formami jak jajko na twardo czy sadzone, + Twoje własne z etykiety), apka daje ocenę i konkretne uwagi (za mało białka, za dużo węgli, ryzyko wyjścia z ketozy, przekroczony limit…).
 - **Tabela kalorii**: grupy produktów z kcal na porcję i na 100 g.
-- **Waga**: pomiary, wykres i linia planu do celu.
 - **Profil**: wyliczenie celu i uczciwa informacja, ile wymagałoby tempo, którego chcesz.
 
 ## Jak liczy

@@ -192,3 +192,20 @@ label { font-size: 13px; color: var(--muted); }
 @keyframes sp { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* Start i postępy */
+.start h2 { font-size: 22px; line-height: 1.2; margin-bottom: 6px; color: var(--accent); }
+body.onboarding .tabs, body.onboarding #day-prev, body.onboarding #day-next { visibility: hidden; }
+.strip { display: block; width: 100%; text-align: left; font: inherit; color: var(--text); border: 0; cursor: pointer; }
+.strip .bar { height: 7px; }
+.strip .nudge { margin-top: 8px; font-size: 14px; color: var(--warn); }
+.status-big { font-size: 20px; font-weight: 700; line-height: 1.25; }
+.status-big.przed, .status-big.plan { color: var(--ok); }
+.status-big.za { color: var(--warn); }
+.lg-dot.avg { background: var(--ok); margin-left: 8px; }
+.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 10px 0; text-align: center; font-size: 11px; color: var(--muted); }
+.week i { display: block; height: 30px; border-radius: 6px; background: var(--line); margin-bottom: 3px; }
+.week i.ok { background: var(--ok); } .week i.mid { background: var(--f); } .week i.bad { background: var(--danger); }
+.miles { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.miles li { font-size: 13px; padding: 4px 10px; border-radius: 14px; background: var(--bg); color: var(--muted); }
+.miles li.done { background: var(--ok-soft); color: var(--ok); font-weight: 600; }

@@ -76,7 +76,7 @@
             }
             Cloud.col = col;
             save();
-            render(current());
+            go(current());
         } catch (e) { /* zostajemy przy zapisie w przeglądarce */ }
     }
 
@@ -99,6 +99,9 @@
 
     // ---------- Nawigacja ----------
     function go(v) {
+        if (!S.profile.setupDone) v = 'start';
+        else if (v === 'start') v = 'dzis';
+        document.body.classList.toggle('onboarding', v === 'start');
         $$('.view').forEach(x => x.classList.toggle('active', x.id === 'view-' + v));
         $$('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.go === v));
         window.scrollTo(0, 0);
@@ -131,7 +134,62 @@
 
     function render(v) {
         renderHeader();
-        ({ dzis: renderDzis, zjedz: renderZjedz, ocen: renderOcen, waga: renderWaga, profil: renderProfil }[v || current()])();
+        ({ start: renderStart, dzis: renderDzis, zjedz: renderZjedz, ocen: renderOcen, waga: renderWaga, profil: renderProfil }[v || current()])();
+    }
+
+    // ---------- START (dane wpisuje się raz) ----------
+    $('#s-activity').innerHTML = C.ACTIVITY.map(a => `<option value="${a.v}">${a.label}</option>`).join('');
+    const SF = { age: '#s-age', height: '#s-height', weight: '#s-weight', goal: '#s-goal', activity: '#s-activity', sex: '#s-sex' };
+    function startValues() {
+        const v = {};
+        for (const [k, sel] of Object.entries(SF)) v[k] = k === 'sex' ? $(sel).value : parseFloat(String($(sel).value).replace(',', '.'));
+        return v;
+    }
+    function startPreview() {
+        const v = startValues();
+        const okAll = v.age >= 16 && v.age <= 99 && v.height >= 120 && v.height <= 230 && v.weight >= 30 && v.weight <= 250 && v.goal >= 30 && v.goal < v.weight;
+        $('#s-go').disabled = !okAll;
+        if (!okAll) { $('#s-preview').textContent = 'Uzupełnij wszystkie pola (cel musi być niższy niż waga dziś).'; return; }
+        const t = C.targets({ ...S.profile, ...v, style: S.profile.style || 'keto', tempo: S.profile.tempo || 'szybki' });
+        const when = t.daysToGoal ? new Date(Date.now() + t.daysToGoal * 864e5).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' }) : '–';
+        const bmiGoal = C.bmi(v.goal, v.height);
+        $('#s-preview').innerHTML = `Twój plan: <b>${fmt(t.kcal)} kcal</b> dziennie, <b>${t.protein} g</b> białka, <b>${t.carbs} g</b> węgli netto, ok. <b>${t.fat} g</b> tłuszczu.
+            Cel ${fmt(v.goal, 1)} kg: około <b>${when}</b>.` + (bmiGoal < 18.5 ? '<br>⚠️ Ten cel to niedowaga (BMI poniżej 18,5). Ustal go z lekarzem.' : '');
+    }
+    Object.values(SF).forEach(sel => { $(sel).oninput = startPreview; $(sel).onchange = startPreview; });
+    function renderStart() {
+        const p = S.profile;
+        $('#s-age').value = p.age || '';
+        $('#s-height').value = p.height || '';
+        $('#s-weight').value = latestWeight() || '';
+        $('#s-goal').value = p.goal || '';
+        $('#s-activity').value = p.activity || 1.375;
+        $('#s-sex').value = p.sex || 'K';
+        startPreview();
+    }
+    $('#s-go').onclick = () => {
+        const v = startValues(), d = todayYmd();
+        S.profile = { ...S.profile, ...v, weight: Math.round(v.weight * 10) / 10, style: S.profile.style || 'keto', tempo: S.profile.tempo || 'szybki', start: d, setupDone: true };
+        S.weights = S.weights.filter(w => w.d !== d).concat({ d, kg: S.profile.weight }).sort((a, b) => a.d.localeCompare(b.d));
+        save(); go('dzis'); toast('Gotowe! Od teraz pilnuję postępów za Ciebie 💪');
+    };
+
+    const dateTxt = (y, opt) => new Date(y + 'T12:00:00').toLocaleDateString('pl-PL', opt || { day: 'numeric', month: 'long' });
+    const signed = x => (x > 0 ? '+' : x < 0 ? '−' : '') + fmt(Math.abs(x), 1);
+    function progressNow() { return C.progress(S.weights, S.profile, todayYmd()); }
+    function weighNudge(pr) {
+        if (pr.daysSinceWeigh == null) return '⚖️ Wpisz dzisiejszą wagę.';
+        if (pr.daysSinceWeigh >= 3) return `⚖️ Ostatnie ważenie ${pr.daysSinceWeigh} dni temu. Zważ się rano i wpisz wynik.`;
+        return '';
+    }
+    function renderStrip() {
+        const pr = progressNow();
+        const lab = pr.status === 'przed' ? 'przed planem 💪' : pr.status === 'za' ? 'trochę za planem' : 'zgodnie z planem ✓';
+        const nud = weighNudge(pr);
+        $('#prog-strip').innerHTML = `<div class="row between"><b>Dzień ${pr.dayNo + 1} planu</b><span class="small muted">${lab}</span></div>
+            <div class="mac-top small mt"><span>${fmt(pr.startKg, 1)} kg → <b>${fmt(pr.avg7, 1)} kg</b> → ${fmt(pr.goal, 1)} kg</span><span>${pr.lost > 0 ? '−' + fmt(pr.lost, 1) + ' kg' : ''}</span></div>
+            <div class="bar"><i style="width:${pr.pct}%;background:var(--ok)"></i></div>
+            ${nud ? `<div class="nudge">${nud}</div>` : ''}`;
     }
 
     // ---------- DZIŚ ----------
@@ -146,6 +204,7 @@
     function renderDzis() {
         const t = T(), n = eatenOn(viewDate), left = t.kcal - n.kcal;
         $('#setup-banner').hidden = !!S.profile.age;
+        renderStrip();
         const R = 52, L = 2 * Math.PI * R, frac = Math.min(1, n.kcal / t.kcal);
         $('#ring').innerHTML = `<circle cx="60" cy="60" r="${R}" fill="none" stroke="var(--line)" stroke-width="12"/>
             <circle cx="60" cy="60" r="${R}" fill="none" stroke="${left < 0 ? 'var(--danger)' : 'var(--accent)'}" stroke-width="12" stroke-linecap="round"
@@ -421,15 +480,49 @@
         if (!(kg >= 30 && kg <= 250)) { toast('Podaj wagę w kg'); return; }
         const d = viewDate;
         S.weights = S.weights.filter(w => w.d !== d).concat({ d, kg }).sort((a, b) => a.d.localeCompare(b.d));
-        save(); $('#w-in').value = ''; renderWaga(); toast('Zapisane. Pamiętaj: waga skacze z dnia na dzień, liczy się trend.');
+        save(); $('#w-in').value = ''; renderWaga();
+        const m = progressNow().milestones.filter(x => x.done).pop();
+        toast(m && m.label === 'cel!' ? '🎉 CEL OSIĄGNIĘTY! Jestem z Ciebie dumny.' : 'Zapisane. Waga skacze z dnia na dzień, liczy się średnia z 7 dni.');
     };
+    function renderProgressCards() {
+        const pr = progressNow(), t = T(), wk = C.weekSummary(S.days, t, foodsById(), todayYmd());
+        const head = pr.status === 'przed' ? `Jesteś ${fmt(-pr.diff, 1)} kg przed planem` : pr.status === 'za' ? `Jesteś ${fmt(pr.diff, 1)} kg za planem` : 'Idziesz zgodnie z planem';
+        let txt = `Dzień ${pr.dayNo + 1}. Średnia z 7 dni: <b>${fmt(pr.avg7, 1)} kg</b> (plan na dziś: ${fmt(pr.planToday, 1)} kg). Do celu: <b>${fmt(pr.toGoal, 1)} kg</b>.`;
+        if (pr.ratePerWeek != null) txt += `<br>Tempo z ostatnich tygodni: <b>${signed(pr.ratePerWeek)} kg/tydz.</b> (plan: ${signed(pr.planRatePerWeek)}).`;
+        else txt += `<br>Tempo policzę, gdy będą co najmniej 3 ważenia w ciągu tygodnia.`;
+        if (pr.projected) txt += `<br>W tym tempie ${fmt(pr.goal, 1)} kg osiągniesz ok. <b>${dateTxt(pr.projected, { day: 'numeric', month: 'long', year: 'numeric' })}</b>.`;
+        else if (pr.planDate) txt += `<br>Według planu: ${fmt(pr.goal, 1)} kg ok. ${dateTxt(pr.planDate, { day: 'numeric', month: 'long', year: 'numeric' })}.`;
+        if (pr.status === 'przed' && pr.dayNo < 14) txt += `<br><span class="small muted">Na początku keto spada też woda, więc tempo potem zwolni. To normalne.</span>`;
+        if (pr.stalled) txt += `<div class="alert">Waga stoi od ponad 2 tygodni. Sprawdź porcje tłuszczu (oliwa, orzechy i sery szybko dodają kcal), czy wszystko jest zapisane, i dorzuć codzienny spacer. Wahania 1–2 kg przez wodę i cykl są normalne.</div>`;
+        const nud = weighNudge(pr);
+        $('#p-status').innerHTML = `<div class="status-big ${pr.status}">${head}</div><p class="mt">${txt}</p>${nud ? `<div class="alert">${nud}</div>` : ''}`;
+
+        const cell = x => {
+            if (!x.logged) return '';
+            const okK = x.n.kcal <= t.kcal + 50, okC = x.n.c <= t.carbs + 3;
+            return okK && okC ? 'ok' : okK || okC ? 'mid' : 'bad';
+        };
+        $('#p-week').innerHTML = `<b>Ostatnie 7 dni</b>
+            <div class="week">${wk.list.map(x => `<div><i class="${cell(x)}" title="${x.logged ? fmt(x.n.kcal) + ' kcal' : 'brak wpisów'}"></i>${dateTxt(x.d, { weekday: 'short' })}</div>`).join('')}</div>
+            <div class="small muted">zielony: limit kcal i keto ✓ · pomarańczowy: jedno z dwóch · czerwony: oba przekroczone · szary: brak wpisów</div>
+            ${wk.days ? `<div class="plan-grid mt">
+              <div><b>${fmt(wk.kcal)} kcal</b><span>średnio dziennie (cel ${fmt(t.kcal)})</span></div>
+              <div><b>${fmt(wk.p)} g</b><span>białko średnio (cel ${t.protein})</span></div>
+              <div><b>${wk.ketoOk}/${wk.days}</b><span>dni w limicie węgli (keto)</span></div>
+              <div><b>${wk.waterOk}/7</b><span>dni z pełną normą wody</span></div>
+            </div>` : '<p class="small muted mt">Zapisuj posiłki, a pokażę, jak idzie tydzień.</p>'}
+            ${wk.streak >= 2 ? `<p class="mt">🔥 Seria: <b>${wk.streak} dni</b> z zapisanym jedzeniem.</p>` : ''}`;
+        $('#p-miles').innerHTML = `<b>Kamienie milowe</b><ul class="miles">${pr.milestones.map(m => `<li class="${m.done ? 'done' : ''}">${m.done ? '✓ ' : ''}${esc(m.label)} (${fmt(m.kg, 1)})</li>`).join('')}</ul>`;
+    }
+
     function renderWaga() {
+        renderProgressCards();
         const p = S.profile, ws = S.weights.slice().sort((a, b) => a.d.localeCompare(b.d));
         const startKg = p.weight, now = ws.length ? ws[ws.length - 1].kg : startKg;
         const t0 = C.targets({ ...p, age: p.age || DEFAULT_AGE });
         const diff = now - startKg;
         $('#w-stats').innerHTML = `<div class="stats"><div><b>${fmt(startKg, 1)}</b><span>start (kg)</span></div>
-            <div><b style="color:${diff <= 0 ? 'var(--ok)' : 'var(--danger)'}">${diff > 0 ? '+' : ''}${fmt(diff, 1)}</b><span>zmiana (kg)</span></div>
+            <div><b style="color:${diff <= 0 ? 'var(--ok)' : 'var(--danger)'}">${signed(diff)}</b><span>zmiana (kg)</span></div>
             <div><b>${fmt(Math.max(0, now - p.goal), 1)}</b><span>do celu (kg)</span></div></div>`;
 
         // Wykres
@@ -454,6 +547,8 @@
         if (ws.length) {
             const pts = ws.map(w => `${x(new Date(w.d + 'T12:00:00').getTime())},${y(w.kg)}`);
             svg += `<polyline points="${pts.join(' ')}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>`;
+            const avg = ws.map(w => { const r = ws.filter(o => o.d <= w.d && o.d > C.addDays(w.d, -7)); return `${x(new Date(w.d + 'T12:00:00').getTime())},${y(r.reduce((a, o) => a + o.kg, 0) / r.length)}`; });
+            if (ws.length > 2) svg += `<polyline points="${avg.join(' ')}" fill="none" stroke="var(--ok)" stroke-width="2.5" stroke-linejoin="round" opacity=".9"/>`;
             svg += pts.map(pt => `<circle cx="${pt.split(',')[0]}" cy="${pt.split(',')[1]}" r="3.5" fill="var(--accent)"/>`).join('');
         }
         const lbl = ms => new Date(ms).toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' });
@@ -464,7 +559,7 @@
         $('#w-list').innerHTML = ws.length ? ws.slice().reverse().map((w, i, arr) => {
             const prev = arr[i + 1], dd = prev ? w.kg - prev.kg : null;
             return `<div class="w-row"><span>${new Date(w.d + 'T12:00:00').toLocaleDateString('pl-PL', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
-                <span><b>${fmt(w.kg, 1)} kg</b> ${dd != null ? `<span class="muted small">(${dd > 0 ? '+' : ''}${fmt(dd, 1)})</span>` : ''}
+                <span><b>${fmt(w.kg, 1)} kg</b> ${dd != null ? `<span class="muted small">(${signed(dd)})</span>` : ''}
                 <button class="btn ghost small" data-wdel="${w.d}" aria-label="Usuń">✕</button></span></div>`;
         }).join('') : '<div class="empty">Brak pomiarów.</div>';
         $$('#w-list [data-wdel]').forEach(b => b.onclick = () => { S.weights = S.weights.filter(w => w.d !== b.dataset.wdel); save(); renderWaga(); });

@@ -76,5 +76,38 @@ t('podpowiedzi nie przekraczają pozostałych węgli', () => {
   const s = C.suggest(D.MEALS, byId, { kcal: 600, p: 50, c: 6, f: 40, fib: 10 }, { type: 'kolacja', left: 1 }, 3);
   s.forEach(x => assert.ok(x.n.c <= 8, x.meal.name + ' ' + x.n.c));
 });
+const PS = { ...P, start: '2026-12-08' };
+t('postęp: dzień 0, bez tempa przy 1 pomiarze', () => {
+  const r = C.progress([{ d: '2026-12-08', kg: 59 }], PS, '2026-12-08');
+  assert.strictEqual(r.dayNo, 0); assert.strictEqual(r.ratePerWeek, null); assert.strictEqual(r.status, 'plan');
+});
+t('postęp: tempo z regresji ~ −0,5 kg/tydz. i prognoza celu', () => {
+  const ws = [0, 3, 7, 10, 14].map(i => ({ d: C.addDays('2026-12-08', i), kg: 59 - i * 0.5 / 7 }));
+  const r = C.progress(ws, PS, '2026-12-22');
+  assert.strictEqual(r.ratePerWeek, -0.5); assert.ok(r.projected > '2027-02-01' && r.projected < '2027-03-31', r.projected);
+});
+t('postęp: przed planem, gdy waga spada szybciej (woda na start)', () => {
+  const r = C.progress([{ d: '2026-12-08', kg: 59 }, { d: '2026-12-15', kg: 57.8 }], PS, '2026-12-15');
+  assert.strictEqual(r.status, 'przed'); assert.ok(r.milestones.find(m => m.label === '−1 kg').done);
+});
+t('postęp: przypomnienie o ważeniu po kilku dniach', () => {
+  const r = C.progress([{ d: '2026-12-08', kg: 59 }], PS, '2026-12-13');
+  assert.strictEqual(r.daysSinceWeigh, 5);
+});
+t('postęp: zastój wykryty po 2+ tygodniach bez spadku', () => {
+  const ws = [0, 4, 8, 12, 16].map(i => ({ d: C.addDays('2026-12-08', i), kg: 58.5 }));
+  assert.ok(C.progress(ws, PS, '2026-12-24').stalled);
+});
+t('tydzień: średnie i dni w ketozie', () => {
+  const days = {};
+  days['2026-12-14'] = { entries: [{ items: [{ food: 'jajko', g: 165 }, { food: 'awokado', g: 70 }] }], water: 8 };
+  days['2026-12-13'] = { entries: [{ items: [{ food: 'makaron', g: 300 }] }], water: 2 };
+  const w = C.weekSummary(days, C.targets(P), byId, '2026-12-15');
+  assert.strictEqual(w.days, 2); assert.strictEqual(w.ketoOk, 1); assert.strictEqual(w.waterOk, 1); assert.strictEqual(w.streak, 2);
+});
+t('kamienie milowe bez dubla przy celu', () => {
+  const m = C.progress([{ d: '2026-12-08', kg: 59 }], PS, '2026-12-08').milestones.map(x => x.label);
+  assert.deepStrictEqual(m, ['−1 kg', '−2 kg', 'połowa drogi', '−3 kg', '−4 kg', 'cel!']);
+});
 console.log(`${ok} ok, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

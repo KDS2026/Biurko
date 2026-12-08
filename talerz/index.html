@@ -24,12 +24,34 @@
     </header>
 
     <main>
+        <!-- START: dane wpisujesz raz -->
+        <section id="view-start" class="view">
+            <div class="card start">
+                <h2>Cześć! Zacznijmy raz, a porządnie 🙂</h2>
+                <p class="muted small">Wpisz dane jeden raz. Potem Talerz sam liczy cele i pilnuje Twoich postępów, a Ty tylko jesz, robisz zdjęcia i co parę dni się ważysz.</p>
+                <div class="grid2 mt">
+                    <label>Wiek<input id="s-age" class="input" type="number" min="16" max="99" inputmode="numeric" placeholder="np. 38"></label>
+                    <label>Wzrost (cm)<input id="s-height" class="input" type="number" min="120" max="230" inputmode="numeric"></label>
+                    <label>Waga dziś (kg)<input id="s-weight" class="input" type="number" step="0.1" inputmode="decimal"></label>
+                    <label>Cel (kg)<input id="s-goal" class="input" type="number" step="0.1" inputmode="decimal"></label>
+                </div>
+                <label class="lbl" for="s-activity">Ile się ruszasz?</label>
+                <select id="s-activity" class="input"></select>
+                <label class="lbl" for="s-sex">Płeć</label>
+                <select id="s-sex" class="input"><option value="K">Kobieta</option><option value="M">Mężczyzna</option></select>
+                <div id="s-preview" class="alert"></div>
+                <button id="s-go" class="btn primary block mt">Zaczynam</button>
+                <p class="small muted">Zawsze możesz to zmienić w Profilu. Dieta: keto bez mięsa i ryb, najszybsze bezpieczne tempo.</p>
+            </div>
+        </section>
+
         <!-- DZIŚ -->
         <section id="view-dzis" class="view active">
             <div id="setup-banner" class="banner" hidden>
                 <span>👋 Uzupełnij wiek i aktywność w <b>Profilu</b>, bez tego cel kalorii jest tylko szacunkiem.</span>
                 <button class="btn small primary" data-go="profil">Profil</button>
             </div>
+            <button id="prog-strip" class="card strip" data-go="waga"></button>
             <div class="card ring-card">
                 <svg id="ring" viewBox="0 0 120 120" class="ring" aria-hidden="true"></svg>
                 <div class="ring-txt">
@@ -109,10 +131,11 @@
             <button id="plate-save" class="btn primary block">Zapisz w dzienniku</button>
         </section>
 
-        <!-- WAGA -->
+        <!-- POSTĘPY -->
         <section id="view-waga" class="view">
+            <div class="card" id="p-status"></div>
             <div class="card">
-                <label class="lbl" for="w-in">Dzisiejsza waga (najlepiej rano, po toalecie, przed jedzeniem)</label>
+                <label class="lbl" for="w-in" style="margin-top:0">Waga z dnia (najlepiej rano, po toalecie, przed jedzeniem)</label>
                 <div class="row gap">
                     <input id="w-in" class="input" type="number" inputmode="decimal" step="0.1" min="30" max="250" placeholder="kg">
                     <button id="w-save" class="btn primary">Zapisz</button>
@@ -121,8 +144,10 @@
             <div class="card">
                 <div id="w-stats"></div>
                 <svg id="w-chart" class="chart" viewBox="0 0 320 180" preserveAspectRatio="none"></svg>
-                <div class="legend"><span class="lg-dot me"></span> Twoje pomiary <span class="lg-dot plan"></span> Plan (bezpieczne tempo)</div>
+                <div class="legend"><span class="lg-dot me"></span> pomiary <span class="lg-dot avg"></span> średnia 7 dni <span class="lg-dot plan"></span> plan</div>
             </div>
+            <div class="card" id="p-week"></div>
+            <div class="card" id="p-miles"></div>
             <div class="card"><div id="w-list"></div></div>
         </section>
 
@@ -200,7 +225,7 @@
         <button data-go="dzis" class="active"><span>📊</span>Dziś</button>
         <button data-go="zjedz"><span>🍽️</span>Co zjeść</button>
         <button data-go="ocen"><span>⚖️</span>Oceń</button>
-        <button data-go="waga"><span>📉</span>Waga</button>
+        <button data-go="waga"><span>📈</span>Postępy</button>
         <button data-go="profil"><span>👤</span>Profil</button>
     </nav>
 
