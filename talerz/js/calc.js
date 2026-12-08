@@ -11,6 +11,11 @@
         { v: 1.55, label: 'Umiarkowana (3–5 treningów/tydz.)' },
         { v: 1.725, label: 'Duża (6–7 treningów/tydz.)' },
     ];
+    // Styl: keto = węgle tylko z warzyw (ok. 25 g netto), żeby wejść w ketozę.
+    const STYLE = {
+        keto: { label: 'Keto: węgle tylko z warzyw (~25 g/dzień)', carbs: () => 25 },
+        lowcarb: { label: 'Mało węgli (~15% energii)', carbs: kcal => Math.max(40, Math.round(kcal * 0.15 / 4)) },
+    };
     const TEMPO = {
         spokojny: { pct: 0.15, label: 'Spokojne (−15%)' },
         konkretny: { pct: 0.20, label: 'Konkretne (−20%)' },
@@ -35,7 +40,7 @@
         if (kcal < floor) { kcal = floor; floored = true; }
         const deficit = Math.max(0, t - kcal);
         const protein = r0(2.0 * p.weight);                 // 2 g/kg — dieta białkowa, chroni mięśnie na deficycie
-        const carbs = Math.max(40, r0(kcal * 0.15 / 4));    // ~15% energii, głównie z warzyw
+        const carbs = (STYLE[p.style] || STYLE.keto).carbs(kcal); // keto domyślnie
         const fat = Math.max(0, r0((kcal - protein * 4 - carbs * 4) / 9));
         const fiber = p.sex === 'M' ? 30 : 25;
         const water = Math.round(35 * p.weight / 250) * 250; // ml
@@ -90,7 +95,9 @@
     };
 
     // Ocena posiłku. rem = ile zostało w dniu PRZED zjedzeniem tego posiłku.
-    function evaluate(n, rem, items, foodsById) {
+    function evaluate(n, rem, items, foodsById, carbsDay) {
+        carbsDay = carbsDay || 25;
+        const mealC = Math.max(8, Math.round(carbsDay / 2.5)); // ile węgli „mieści się” w jednym posiłku
         const notes = [];
         if (!n.kcal) return { score: 0, grade: null, label: 'Dodaj coś do talerza', notes };
         let score = 100;
@@ -104,11 +111,15 @@
 
         if (n.kcal >= 250 && n.p < 15) { score -= 10; notes.push({ ok: false, t: `Tylko ${pl(n.p)} g białka na ${n.kcal} kcal. Celuj w 25–35 g na główny posiłek.` }); }
 
-        if (cPct <= 0.20) notes.push({ ok: true, t: `Węgli mało (${r0(cPct * 100)}% energii), zgodnie z dietą białkowo-tłuszczową.` });
+        if (n.c <= mealC) notes.push({ ok: true, t: `Tylko ${pl(n.c)} g węgli: nie wybija z ketozy.` });
         else {
-            score -= cPct <= 0.35 ? 15 : 35;
+            score -= n.c <= mealC * 1.6 ? 15 : 35;
             const top = topContributor(items, foodsById, 'c');
-            notes.push({ ok: false, t: `Węgle to ${r0(cPct * 100)}% energii (cel: do 20%).` + (top ? ` Najwięcej daje: ${top.name.toLowerCase()}, zmniejsz albo zamień na warzywa.` : '') });
+            notes.push({ ok: false, t: `${pl(n.c)} g węgli, a na posiłek mieści się ok. ${mealC} g (cały dzień: ${carbsDay} g).` + (top ? ` Najwięcej daje: ${top.name.toLowerCase()}, zmniejsz albo zamień na warzywa liściaste.` : '') });
+        }
+        if (rem.c != null && n.c > Math.max(0, rem.c) + 2) {
+            score -= 10;
+            notes.push({ ok: false, t: `Po tym posiłku przekroczysz dzienny limit węgli, a to może przerwać ketozę.` });
         }
 
         if (rem.kcal <= 0) { score -= 40; notes.push({ ok: false, t: `Dzienny limit już wyczerpany. Jeśli jesteś głodna, wybierz warzywa albo skyr.` }); }
@@ -168,11 +179,12 @@
             const fit = 1 - Math.min(1, Math.abs(n.kcal - ideal) / ideal);
             const cover = Math.min(1, n.p / pNeed);
             const dens = Math.min(1, (n.p * 4 / n.kcal) / 0.35);
-            const carb = n.c <= cRoom + 5 ? 1 : Math.max(0, 1 - (n.c - cRoom - 5) / 30);
+            const carb = n.c <= cRoom + 2 ? 1 : Math.max(0, 1 - (n.c - cRoom - 2) / 10);
             let score = 30 * fit + 35 * cover + 20 * dens + 15 * carb;
             if (m.type === sl.type) score += 8; else if (m.type === 'dowolny') score += 4;
             if (rem.kcal < 250 && m.type !== 'przekaska') score -= 15;
             if (n.kcal > rem.kcal + 30) score -= 40;
+            if (n.c > Math.max(0, rem.c) + 2) score -= 30; // nie wybijaj z ketozy
             out.push({ meal: m, scale: s, items, n, score: r0(score) });
         }
         out.sort((a, b) => b.score - a.score);
@@ -184,7 +196,7 @@
         return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
     }
 
-    const api = { KCAL_PER_KG, MIN_KCAL, MAX_DEFICIT_PCT, ACTIVITY, TEMPO, GRADES, bmr, tdee, bmi, targets, requiredFor, nutrients, remaining, slot, evaluate, suggest, scaleItems, roundGrams, ymd };
+    const api = { KCAL_PER_KG, MIN_KCAL, MAX_DEFICIT_PCT, ACTIVITY, TEMPO, STYLE, GRADES, bmr, tdee, bmi, targets, requiredFor, nutrients, remaining, slot, evaluate, suggest, scaleItems, roundGrams, ymd };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.TalerzCalc = api;
 })(typeof self !== 'undefined' ? self : this);

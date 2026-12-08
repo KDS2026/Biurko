@@ -22,7 +22,7 @@ t('jajecznica dostaje A albo B', () => {
   const m = D.MEALS.find(m => m.id === 'jajecznica-awokado');
   const items = m.items.map(([food, g]) => ({ food, g }));
   const n = C.nutrients(items, byId);
-  const e = C.evaluate(n, { kcal: 1350, p: 118, c: 51 }, items, byId);
+  const e = C.evaluate(n, { kcal: 1350, p: 118, c: 25 }, items, byId, 25);
   assert.ok(['A', 'B'].includes(e.grade), e.grade + ' ' + e.score);
 });
 t('makaron z masłem dostaje D', () => {
@@ -58,6 +58,23 @@ t('liczby w ocenie z przecinkiem', () => {
   const items = [{ food: 'makaron', g: 250 }];
   const e = C.evaluate(C.nutrients(items, byId), { kcal: 1000, p: 100, c: 50 }, items, byId);
   assert.ok(e.notes.every(n => !/\d\.\d/.test(n.t)), JSON.stringify(e.notes));
+});
+t('keto domyślnie: 25 g węgli netto', () => assert.strictEqual(C.targets(P).carbs, 25));
+t('keto: tłuszcz dopełnia kalorie', () => assert.strictEqual(C.targets(P).fat, 86));
+t('low-carb: ~15% energii', () => assert.strictEqual(C.targets({ ...P, style: 'lowcarb' }).carbs, 51));
+t('każdy gotowy posiłek ma ≤ 10 g węgli netto', () => D.MEALS.forEach(m => {
+  const n = C.nutrients(m.items.map(([food, g]) => ({ food, g })), byId);
+  assert.ok(n.c <= 10, m.id + ': ' + n.c);
+}));
+t('jajko na twardo ~78 kcal/szt.', () => assert.strictEqual(C.nutrients([{ food: 'jajko-twarde', g: 50 }], byId).kcal, 78));
+t('kanapka z bułką wybija z ketozy', () => {
+  const items = [{ food: 'chleb-pszenny', g: 60 }, { food: 'gouda', g: 30 }];
+  const e = C.evaluate(C.nutrients(items, byId), { kcal: 1000, p: 100, c: 25 }, items, byId, 25);
+  assert.ok(['C', 'D'].includes(e.grade)); assert.ok(e.notes.some(n => /ketoz/.test(n.t)));
+});
+t('podpowiedzi nie przekraczają pozostałych węgli', () => {
+  const s = C.suggest(D.MEALS, byId, { kcal: 600, p: 50, c: 6, f: 40, fib: 10 }, { type: 'kolacja', left: 1 }, 3);
+  s.forEach(x => assert.ok(x.n.c <= 8, x.meal.name + ' ' + x.n.c));
 });
 console.log(`${ok} ok, ${fail} błędów`);
 process.exit(fail ? 1 : 0);

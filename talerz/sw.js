@@ -1,6 +1,6 @@
 /* Talerz — service worker: działa offline. */
-const CACHE = 'talerz-v1';
-const ASSETS = ['./', 'index.html', 'style.css', 'js/data.js', 'js/calc.js', 'js/app.js', 'manifest.json', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'talerz-v2';
+const ASSETS = ['./', 'index.html', 'style.css', 'js/data.js', 'js/calc.js', 'js/photo.js', 'js/app.js', 'manifest.json', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
     e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));

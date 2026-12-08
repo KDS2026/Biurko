@@ -9,6 +9,8 @@
     const norm = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l');
     const todayYmd = () => C.ymd(new Date());
     const DEFAULT_AGE = 35;
+    const KEY_API = 'talerz-api-key';
+    const inClaude = !!(window.claude && typeof window.claude.use === 'function');
 
     // ---------- Stan ----------
     function fresh() {
@@ -20,8 +22,63 @@
     }
     let S;
     try { S = JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch (e) { S = fresh(); }
-    const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+    if (!S.profile.style) S.profile.style = 'keto';
+
+    // Zapis: zawsze w tej przeglądarce; w Claude dodatkowo w prywatnej bazie (dokument „core” + jeden na dzień),
+    // żeby dane przetrwały i były na każdym urządzeniu.
+    const Cloud = { col: null, sent: {}, busy: {}, again: {} };
+    function docsOf(st) {
+        const o = {};
+        const keys = Object.keys(st.days).filter(d => { const v = st.days[d]; return v.entries.length || v.water || Cloud.sent['day-' + d] !== undefined; });
+        keys.forEach(d => { o['day-' + d] = JSON.stringify(st.days[d]); });
+        o.core = JSON.stringify({ profile: st.profile, weights: st.weights, custom: st.custom, dayKeys: keys });
+        return o;
+    }
+    function cloudWrite(name, json) {
+        if (Cloud.busy[name]) { Cloud.again[name] = json; return; }
+        Cloud.busy[name] = true;
+        Cloud.col.doc(name).set({ json }).then(() => { Cloud.sent[name] = json; }).catch(() => {}).finally(() => {
+            Cloud.busy[name] = false;
+            const nx = Cloud.again[name]; delete Cloud.again[name];
+            if (nx && nx !== Cloud.sent[name]) cloudWrite(name, nx);
+        });
+    }
+    function save() {
+        try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* brak localStorage */ }
+        if (!Cloud.col) return;
+        for (const [k, j] of Object.entries(docsOf(S))) if (Cloud.sent[k] !== j) cloudWrite(k, j);
+    }
     save();
+
+    const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+    async function connectCloud() {
+        if (!inClaude) return;
+        try {
+            const [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
+            if (!db || !user) return;
+            const uid = await user.id();
+            if (!uid) return;
+            const col = db.collection('data/users/' + uid);
+            const core = await withTimeout(col.doc('core').get(), 10000);
+            if (core.exists) {
+                const c = JSON.parse(core.data().json);
+                const days = {};
+                await Promise.all((c.dayKeys || []).map(async d => {
+                    const snap = await withTimeout(col.doc('day-' + d).get(), 10000);
+                    if (snap.exists) { days[d] = JSON.parse(snap.data().json); Cloud.sent['day-' + d] = snap.data().json; }
+                }));
+                Cloud.sent.core = core.data().json;
+                // dni zapisane tu, zanim baza odpowiedziała, dokładamy
+                for (const [d, v] of Object.entries(S.days)) if (!days[d] && (v.entries.length || v.water)) days[d] = v;
+                S = { profile: { style: 'keto', ...c.profile }, weights: c.weights || [], custom: c.custom || [], days };
+            } else if (core.metadata && core.metadata.fromCache) {
+                return; // nie wiemy, co jest zapisane: nie nadpisujemy
+            }
+            Cloud.col = col;
+            save();
+            render(current());
+        } catch (e) { /* zostajemy przy zapisie w przeglądarce */ }
+    }
 
     let viewDate = todayYmd();
     let plate = { type: C.slot(new Date()).type, items: [], name: null, editId: null };
@@ -99,7 +156,7 @@
         $('#kcal-sub').innerHTML = left >= 0 ? 'kcal zostało na dziś' : '<span style="color:var(--danger)">kcal ponad cel</span>';
 
         $('#macros').innerHTML = bar('Białko', n.p, t.protein, 'var(--p)', 'min') + bar('Tłuszcz', n.f, t.fat, 'var(--f)', 'limit')
-            + bar('Węglowodany', n.c, t.carbs, 'var(--c)', 'limit') + bar('Błonnik', n.fib, t.fiber, 'var(--fib)', 'min');
+            + bar('Węgle netto', n.c, t.carbs, 'var(--c)', 'limit') + bar('Błonnik', n.fib, t.fiber, 'var(--fib)', 'min');
 
         const glasses = Math.round(t.water / 250), w = day(viewDate).water || 0;
         $('#water-txt').textContent = `${fmt(w * 0.25, 2)} / ${fmt(t.water / 1000, 1)} l`;
@@ -194,14 +251,26 @@
     $('#meals-left').onchange = renderZjedz;
 
     // ---------- OCEŃ ----------
+    let cat = null;
+    function renderCats() {
+        const cats = [...new Set(D.FOODS.concat(S.custom).map(f => f.cat))];
+        $('#food-cats').innerHTML = cats.map(c => `<button class="chip ${c === cat ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
+        $$('#food-cats .chip').forEach(b => b.onclick = () => { cat = cat === b.dataset.cat ? null : b.dataset.cat; $('#food-q').value = ''; renderCats(); renderResults(); });
+    }
+    function portionTxt(f) {
+        const por = f.por && f.por[0];
+        if (!por) return `${fmt(f.kcal)} kcal / 100 g`;
+        return `${esc(por[0])} (${por[1]} g) = ${fmt(f.kcal * por[1] / 100)} kcal`;
+    }
     function renderResults() {
         const q = norm($('#food-q').value.trim());
         const box = $('#food-results');
-        if (!q) { box.innerHTML = ''; return; }
+        if (q && cat) { cat = null; renderCats(); }
+        if (!q && !cat) { box.innerHTML = '<div class="muted small" style="padding:6px 2px">Wpisz nazwę albo wybierz grupę, a zobaczysz kalorie produktów.</div>'; return; }
         const all = D.FOODS.concat(S.custom);
-        const hits = all.filter(f => norm(f.name).includes(q) || norm(f.cat).includes(q)).slice(0, 12);
-        box.innerHTML = hits.length ? hits.map(f => `<button class="res" data-f="${esc(f.id)}"><span>${esc(f.name)}</span>
-            <small>${fmt(f.kcal)} kcal · B ${fmt(f.p, 1)} g / 100 g</small></button>`).join('')
+        const hits = (cat ? all.filter(f => f.cat === cat) : all.filter(f => norm(f.name).includes(q) || norm(f.cat).includes(q)).slice(0, 15));
+        box.innerHTML = hits.length ? hits.map(f => `<button class="res" data-f="${esc(f.id)}"><span>${esc(f.name)}<br><small>${portionTxt(f)}</small></span>
+            <small>${fmt(f.kcal)} kcal · B ${fmt(f.p, 1)} · W ${fmt(f.c, 1)}<br>na 100 g${f.c > 10 ? ' · ⚠️ dużo węgli' : ''}</small></button>`).join('')
             : '<div class="muted small" style="padding:8px 2px">Nie mam tego w bazie. Dodaj go w Profilu → „Dodaj własny produkt”.</div>';
         $$('#food-results .res').forEach(b => b.onclick = () => pick(b.dataset.f));
     }
@@ -236,7 +305,73 @@
     $('#meal-type').onchange = () => { plate.type = $('#meal-type').value; };
     $('#plate-clear').onclick = () => { plate = { type: plate.type, items: [], name: null, editId: null }; renderOcen(); };
 
+    // ---------- ZDJĘCIE ----------
+    const getKey = () => { try { return localStorage.getItem(KEY_API) || ''; } catch (e) { return ''; } };
+    let photo = null; // { items, note, preview }
+    async function photoHint() {
+        const m = await TalerzPhoto.mode(getKey);
+        $('#photo-hint').textContent = m === 'claude' ? 'Claude oszacuje składniki i gramy, a kalorie policzę z bazy. Wynik to przybliżenie (±20–30%).'
+            : m === 'api' ? 'Rozpoznawanie przez Twój klucz Claude API. Wynik to przybliżenie (±20–30%).'
+            : 'Żeby rozpoznawać zdjęcia, otwórz Talerz w Claude albo dodaj klucz API w Profilu.';
+        return m;
+    }
+    $('#photo-in').onchange = async e => {
+        const file = e.target.files && e.target.files[0];
+        e.target.value = '';
+        if (!file) return;
+        if (!(await photoHint())) { go('profil'); toast('Najpierw połącz rozpoznawanie zdjęć'); return; }
+        const lbl = $('#photo-label'), box = $('#photo-result');
+        lbl.classList.add('busy');
+        box.hidden = false;
+        box.innerHTML = '<div class="ph-res"><span class="spin"></span>Patrzę na talerz… (do ok. 30 s)</div>';
+        try {
+            photo = await TalerzPhoto.analyze(file, D.FOODS.concat(S.custom), foodsById(), getKey);
+            renderPhoto();
+        } catch (err) {
+            const msg = err && err.code === 'not_granted' ? 'Bez zgody na pytanie Claude nie rozpoznam zdjęcia.'
+                : err && err.code === 'rate_limited' ? 'Za dużo zdjęć naraz, spróbuj za chwilę.'
+                : err && err.status === 401 ? 'Klucz API jest nieprawidłowy. Sprawdź go w Profilu.'
+                : (err && err.message) || 'Nie udało się ocenić zdjęcia.';
+            box.innerHTML = `<div class="ph-res">⚠️ ${esc(msg)}</div>`;
+        } finally { lbl.classList.remove('busy'); }
+    };
+    function photoNutr(it) {
+        if (it.food) return C.nutrients([{ food: it.food, g: it.g }], foodsById());
+        const k = it.g / 100, p = it.per100;
+        return { kcal: Math.round(p.kcal * k), p: p.p * k, f: p.f * k, c: p.c * k, fib: p.fib * k };
+    }
+    function renderPhoto() {
+        const box = $('#photo-result');
+        if (!photo) { box.hidden = true; return; }
+        const tot = photo.items.reduce((a, it) => { const n = photoNutr(it); a.kcal += n.kcal; a.p += n.p; a.c += n.c; return a; }, { kcal: 0, p: 0, c: 0 });
+        box.innerHTML = `<div class="ph-res"><div class="ph-top"><img src="${photo.preview}" alt="Twoje zdjęcie">
+            <div><b>ok. ${fmt(tot.kcal)} kcal</b> · B ${fmt(tot.p)} g · W ${fmt(tot.c)} g<div class="small muted">${esc(photo.note)}</div></div></div>
+            ${photo.items.length ? photo.items.map((it, i) => `<div class="pl-item"><span class="nm">${esc(it.name)}${it.food ? '' : ' <span class="conf">spoza bazy</span>'}
+                ${it.confidence ? `<span class="conf ${esc(it.confidence)}">pewność: ${esc(it.confidence)}</span>` : ''}<br><span class="muted small">${fmt(photoNutr(it).kcal)} kcal</span></span>
+                <input class="input" type="number" inputmode="numeric" min="1" value="${it.g}" data-pi="${i}" aria-label="gramy"><span class="unit">g</span>
+                <button class="btn ghost small" data-prm="${i}" aria-label="Usuń">✕</button></div>`).join('') : '<div class="empty">Nie widzę tu jedzenia.</div>'}
+            <p class="small muted mt">Popraw gramy, jeśli wiesz lepiej. Tłuszcz do smażenia łatwo przeoczyć, więc dodaj go ręcznie.</p>
+            <div class="row gap mt"><button class="btn primary grow" id="ph-add" ${photo.items.length ? '' : 'disabled'}>Dodaj na talerz</button><button class="btn" id="ph-x">Odrzuć</button></div></div>`;
+        $$('#photo-result [data-pi]').forEach(inp => inp.onchange = () => { const g = Math.round(+inp.value); if (g > 0) photo.items[+inp.dataset.pi].g = g; renderPhoto(); });
+        $$('#photo-result [data-prm]').forEach(b => b.onclick = () => { photo.items.splice(+b.dataset.prm, 1); renderPhoto(); });
+        $('#ph-x').onclick = () => { photo = null; renderPhoto(); };
+        $('#ph-add').onclick = () => {
+            for (const it of photo.items) {
+                let id = it.food;
+                if (!id) {
+                    const same = S.custom.find(f => norm(f.name) === norm(it.name));
+                    if (same) id = same.id;
+                    else { id = 'c' + Date.now() + Math.floor(Math.random() * 1000); S.custom.push({ id, name: it.name, cat: 'Ze zdjęć', ...it.per100, por: [] }); }
+                }
+                const ex = plate.items.find(x => x.food === id);
+                if (ex) ex.g += it.g; else plate.items.push({ food: id, g: it.g });
+            }
+            save(); photo = null; renderPhoto(); renderOcen(); toast('Dodane na talerz, sprawdź ocenę poniżej');
+        };
+    }
+
     function renderOcen() {
+        photoHint(); renderCats(); renderResults();
         const byId = foodsById();
         $('#meal-type').value = plate.type;
         const pl = $('#plate');
@@ -253,7 +388,7 @@
 
         const n = C.nutrients(plate.items, byId);
         const rem = C.remaining(T(), eatenOn(viewDate, plate.editId));
-        const ev = C.evaluate(n, rem, plate.items, byId);
+        const ev = C.evaluate(n, rem, plate.items, byId, T().carbs);
         const v = $('#verdict');
         if (!plate.items.length) { v.hidden = true; $('#plate-save').disabled = true; return; }
         v.hidden = false; $('#plate-save').disabled = false;
@@ -268,7 +403,7 @@
         if (!plate.items.length) return;
         const byId = foodsById();
         const n = C.nutrients(plate.items, byId);
-        const ev = C.evaluate(n, C.remaining(T(), eatenOn(viewDate, plate.editId)), plate.items, byId);
+        const ev = C.evaluate(n, C.remaining(T(), eatenOn(viewDate, plate.editId)), plate.items, byId, T().carbs);
         const autoName = plate.items.slice(0, 3).map(i => byId[i.food].name).join(', ') + (plate.items.length > 3 ? '…' : '');
         const entry = { id: plate.editId || 'e' + Date.now(), type: plate.type, name: plate.name || autoName, items: plate.items, grade: ev.grade, at: Date.now() };
         const dd = day(viewDate);
@@ -338,7 +473,20 @@
     // ---------- PROFIL ----------
     $('#p-activity').innerHTML = C.ACTIVITY.map(a => `<option value="${a.v}">${a.label}</option>`).join('');
     $('#p-tempo').innerHTML = Object.entries(C.TEMPO).map(([k, t]) => `<option value="${k}">${t.label}</option>`).join('');
-    const PF = { sex: '#p-sex', age: '#p-age', height: '#p-height', weight: '#p-weight', goal: '#p-goal', start: '#p-start', activity: '#p-activity', tempo: '#p-tempo' };
+    $('#p-style').innerHTML = Object.entries(C.STYLE).map(([k, t]) => `<option value="${k}">${t.label}</option>`).join('');
+    const PF = { sex: '#p-sex', age: '#p-age', height: '#p-height', weight: '#p-weight', goal: '#p-goal', start: '#p-start', activity: '#p-activity', tempo: '#p-tempo', style: '#p-style' };
+    $('#ai-key-save').onclick = () => {
+        const k = $('#ai-key').value.trim();
+        try { if (k) localStorage.setItem(KEY_API, k); else localStorage.removeItem(KEY_API); } catch (e) { toast('Ta przeglądarka nie pozwala zapisać klucza'); return; }
+        $('#ai-key').value = ''; toast(k ? 'Klucz zapisany na tym urządzeniu' : 'Klucz usunięty'); renderProfil();
+    };
+    async function renderAi() {
+        const m = await TalerzPhoto.mode(getKey);
+        $('#ai-key-box').hidden = m === 'claude';
+        $('#ai-status').textContent = m === 'claude' ? '✅ Działa: Talerz jest otwarty w Claude, zdjęcia ocenia Claude w ramach Twojego konta, bez klucza.'
+            : m === 'api' ? '✅ Działa przez Twój klucz API (zapisany tylko tu). Żeby go usunąć, zapisz puste pole.'
+            : 'Żeby robić zdjęcia talerza: otwórz Talerz w Claude (najprościej) albo wklej klucz Claude API.';
+    }
     Object.entries(PF).forEach(([k, sel]) => $(sel).onchange = () => {
         let v = $(sel).value;
         if (['age', 'height', 'weight', 'goal', 'activity'].includes(k)) { v = v === '' ? null : +v; if (v != null && !(v > 0)) return; }
@@ -346,6 +494,7 @@
     });
 
     function renderProfil() {
+        renderAi();
         const p = S.profile;
         Object.entries(PF).forEach(([k, sel]) => { if (document.activeElement !== $(sel)) $(sel).value = p[k] == null ? '' : p[k]; });
         const cp = calcProfile(), t = C.targets(cp);
@@ -358,13 +507,13 @@
               <div><b>−${fmt(t.deficit)} kcal</b><span>deficyt dzienny</span></div>
               <div><b>${fmt(t.protein)} g</b><span>białko (2 g/kg)</span></div>
               <div><b>${fmt(t.fat)} g</b><span>tłuszcz</span></div>
-              <div><b>${fmt(t.carbs)} g</b><span>węglowodany (bez błonnika)</span></div>
+              <div><b>${fmt(t.carbs)} g</b><span>węgle netto (bez błonnika)</span></div>
               <div><b>${fmt(t.fiber)} g</b><span>błonnik (minimum)</span></div>
               <div><b>${fmt(t.water / 1000, 1)} l</b><span>woda</span></div>
             </div>
             <p class="mt">Tempo: ok. <b>${fmt(t.kgPerWeek, 1)} kg tłuszczu/tydz.</b>, czyli <b>~${fmt(t.kgPer30, 1)} kg w 30 dni</b>.
             Cel ${fmt(p.goal, 1)} kg: około <b>${goalDate}</b>${t.daysToGoal ? ` (${t.daysToGoal} dni)` : ''}.</p>
-            <p class="small muted mt">Na diecie z małą ilością węgli przez pierwsze 1–2 tygodnie waga zwykle spada dodatkowo o ok. 1–2 kg. To głównie woda (glikogen), nie tłuszcz, więc nie martw się, kiedy potem tempo zwolni.</p>
+            <p class="small muted mt">Na keto przez pierwsze 1–2 tygodnie waga zwykle spada dodatkowo o ok. 1–2 kg. To głównie woda (glikogen), nie tłuszcz, więc nie martw się, kiedy potem tempo zwolni.</p>
             <p class="small muted">BMI teraz: ${fmt(bmiNow, 1)} · BMI przy celu: ${fmt(bmiGoal, 1)}</p>
             ${bmiGoal < 18.5 ? `<div class="alert">⚠️ Cel daje BMI poniżej 18,5, czyli niedowagę. Taki cel ustal z lekarzem.</div>`
               : bmiGoal < 19.5 ? `<div class="alert">Cel ${fmt(p.goal, 1)} kg to BMI ${fmt(bmiGoal, 1)}: w normie, ale blisko dolnej granicy (18,5). Niżej już nie schodź bez konsultacji.</div>` : ''}
@@ -398,18 +547,26 @@
         ['#c-name', '#c-kcal', '#c-p', '#c-f', '#c-c', '#c-fib', '#c-por'].forEach(id => { $(id).value = ''; });
         toast('Dodane: ' + name); renderProfil();
     };
-    $('#export').onclick = () => {
+    $('#export').onclick = async () => {
+        const json = JSON.stringify(S, null, 2);
+        if (inClaude) {
+            try { await navigator.clipboard.writeText(json); toast('Skopiowane: wklej do notatki albo maila'); } catch (e) { toast('Nie udało się skopiować'); }
+            return;
+        }
         const a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' }));
+        a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
         a.download = `talerz-${todayYmd()}.json`; a.click();
     };
+    let resetArmed = 0;
     $('#reset').onclick = () => {
-        if (!confirm('Na pewno usunąć wszystkie dane (dziennik, wagę, profil)?')) return;
-        S = fresh(); save(); viewDate = todayYmd(); go('dzis');
+        if (Date.now() - resetArmed > 5000) { resetArmed = Date.now(); $('#reset').textContent = 'Na pewno? Kliknij jeszcze raz'; setTimeout(() => { $('#reset').textContent = 'Wyczyść wszystko'; }, 5000); return; }
+        resetArmed = 0; $('#reset').textContent = 'Wyczyść wszystko';
+        S = fresh(); save(); viewDate = todayYmd(); go('dzis'); toast('Wyczyszczone');
     };
 
     // ---------- Start ----------
     const params = new URLSearchParams(location.search);
     go(params.get('view') || 'dzis');
+    connectCloud();
     if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

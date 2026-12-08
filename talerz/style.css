@@ -178,3 +178,17 @@ label { font-size: 13px; color: var(--muted); }
 .tabs button.active span { filter: none; opacity: 1; }
 
 .toast { position: fixed; left: 50%; bottom: calc(86px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 14px; z-index: 30; max-width: 90vw; text-align: center; }
+
+/* Zdjęcie */
+.photo-box { margin-bottom: 4px; }
+.photo-btn { text-align: center; cursor: pointer; }
+.photo-btn.busy { opacity: .6; pointer-events: none; }
+.ph-res { margin-top: 10px; padding: 10px; border-radius: 12px; background: var(--accent-soft); }
+.ph-top { display: flex; gap: 10px; align-items: flex-start; }
+.ph-top img { width: 88px; height: 88px; object-fit: cover; border-radius: 10px; flex: none; }
+.conf { font-size: 11px; padding: 1px 6px; border-radius: 8px; background: var(--surface); color: var(--muted); margin-left: 4px; white-space: nowrap; }
+.conf.niska { color: var(--warn); }
+.spin { display: inline-block; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: sp 0.8s linear infinite; vertical-align: -2px; margin-right: 6px; }
+@keyframes sp { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }

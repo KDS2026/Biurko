@@ -7,6 +7,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#7b2d8e">
     <title>Talerz</title>
+    <meta name="claude:search" content="Apka do odżywiania na diecie keto bez mięsa i ryb: podpowiada, co zjeść, ocenia posiłki od A do D i liczy kalorie, białko, tłuszcz i węgle. Można zrobić zdjęcie talerza, a apka oszacuje składniki i kalorie. Ma dziennik, licznik wody i wykres wagi.">
     <link rel="manifest" href="manifest.json">
     <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -77,8 +78,17 @@
                     <option value="kolacja">Kolacja</option>
                     <option value="przekaska">Przekąska</option>
                 </select>
-                <label class="lbl" for="food-q">Dodaj produkt</label>
+                <div id="photo-box" class="photo-box">
+                    <label class="btn primary block photo-btn" id="photo-label">
+                        📷 Zrób zdjęcie talerza
+                        <input id="photo-in" type="file" accept="image/*" capture="environment" hidden>
+                    </label>
+                    <div id="photo-hint" class="muted small"></div>
+                </div>
+                <div id="photo-result" hidden></div>
+                <label class="lbl" for="food-q">Albo dodaj produkt ręcznie</label>
                 <input id="food-q" class="input" type="search" placeholder="np. jajko, skyr, tofu, awokado…" autocomplete="off">
+                <div id="food-cats" class="chips"></div>
                 <div id="food-results" class="results"></div>
                 <div id="picked" hidden class="picked">
                     <div class="row between"><b id="picked-name"></b><button id="picked-x" class="btn ghost small" aria-label="Anuluj">✕</button></div>
@@ -131,9 +141,29 @@
                 <select id="p-activity" class="input"></select>
                 <label class="lbl" for="p-tempo">Tempo chudnięcia</label>
                 <select id="p-tempo" class="input"></select>
+                <label class="lbl" for="p-style">Styl jedzenia</label>
+                <select id="p-style" class="input"></select>
             </div>
             <div class="card" id="plan"></div>
             <div class="card" id="honest"></div>
+            <div class="card">
+                <b>Keto: jak to działa</b>
+                <p class="small mt">Przy ok. 20–30 g węgli dziennie po 2–4 dniach organizm przestawia się na ketozę: jako paliwa używa głównie tłuszczu (także z zapasów), a głód zwykle słabnie. Chudnie się jednak nadal tylko przy deficycie kalorii, dlatego apka pilnuje <b>obu rzeczy naraz</b>: węgli i kalorii.</p>
+                <ul class="tips">
+                    <li><b>Pierwsze dni („keto grypa”)</b>: ból głowy i zmęczenie to częsty brak sodu i wody. Pij więcej, nie bój się soli, dorzuć magnez.</li>
+                    <li>Węgle liczymy <b>netto</b> (bez błonnika), więc warzywa liściaste możesz jeść śmiało.</li>
+                    <li>Uwaga na ukryte węgle: jogurty smakowe, sosy, „fit” batony, mleko.</li>
+                </ul>
+            </div>
+            <div class="card" id="ai-card">
+                <b>Rozpoznawanie zdjęć</b>
+                <p class="small mt" id="ai-status"></p>
+                <div id="ai-key-box" hidden>
+                    <label class="lbl" for="ai-key">Klucz Claude API (zostaje tylko na tym urządzeniu)</label>
+                    <div class="row gap"><input id="ai-key" class="input" type="password" autocomplete="off" placeholder="sk-ant-…"><button id="ai-key-save" class="btn">Zapisz</button></div>
+                    <p class="small muted mt">Klucz założysz na platform.claude.com (konto Console, osobne od claude.ai) → API Keys. Ustaw tam limit wydatków. Jedno zdjęcie to zwykle kilka–kilkanaście groszy.</p>
+                </div>
+            </div>
             <div class="card">
                 <b>Jesz bez mięsa i ryb: na to uważaj</b>
                 <ul class="tips">
@@ -161,7 +191,7 @@
                 Apka liczy szacunkowo (wzór Mifflina–St Jeora, wartości produktów orientacyjne). Nie zastępuje lekarza ani dietetyka.
                 Jeśli jesteś w ciąży, karmisz, chorujesz przewlekle albo jedzenie bywa dla Ciebie trudnym tematem, ustal plan ze specjalistą.
                 Wszystko zostaje na tym urządzeniu.
-                <div class="row gap mt"><button id="export" class="btn small">Eksport danych</button><button id="reset" class="btn small danger">Wyczyść wszystko</button></div>
+                <div class="row gap mt"><button id="export" class="btn small">Kopia danych</button><button id="reset" class="btn small danger">Wyczyść wszystko</button></div>
             </div>
         </section>
     </main>
@@ -178,6 +208,7 @@
 
     <script src="js/data.js"></script>
     <script src="js/calc.js"></script>
+    <script src="js/photo.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>
